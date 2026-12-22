@@ -59,6 +59,10 @@ final class ScreenSaver: ObservableObject {
         try files.createDirectory(at: installed.deletingLastPathComponent(), withIntermediateDirectories: true)
         if files.fileExists(atPath: installed.path) { try files.removeItem(at: installed) }
         try files.copyItem(at: bundled, to: installed)
+        // The copy keeps the "downloaded" mark of an app that came from the internet. macOS could then
+        // refuse to load the screen saver, although the person has already approved the app it is part of.
+        let contents = files.enumerator(at: installed, includingPropertiesForKeys: nil)?.compactMap { $0 as? URL } ?? []
+        for file in [installed] + contents { removexattr(file.path, "com.apple.quarantine", XATTR_NOFOLLOW) }
     }
 
     private func readSettings() throws -> [String: Any] {

@@ -24,6 +24,15 @@ public enum BingError: LocalizedError {
 public enum Bing {
     static let host = "https://www.bing.com"
 
+    /// Keeps no cookies: Bing stores the last edition in one and can then ignore the edition asked for.
+    private static let session: URLSession = {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.httpCookieStorage = nil
+        configuration.httpShouldSetCookies = false
+        configuration.urlCache = nil
+        return URLSession(configuration: configuration)
+    }()
+
     private struct Reply: Decodable {
         struct Image: Decodable {
             let url: String
@@ -40,11 +49,17 @@ public enum Bing {
               image.urlbase.hasPrefix("/"), !image.urlbase.hasPrefix("//"),
               image.url.hasPrefix("/"), !image.url.hasPrefix("//")
         else { throw BingError.unexpectedReply }
+        var title = image.title ?? "", credit = image.copyright ?? ""
+        // The international edition titles every picture "Info", so use the description: "Place (© Name)".
+        if title.isEmpty || title == "Info", let name = credit.range(of: " (©", options: .backwards) {
+            title = String(credit[..<name.lowerBound])
+            credit = credit[name.lowerBound...].trimmingCharacters(in: CharacterSet(charactersIn: " ()"))
+        }
         let link = image.copyrightlink.flatMap(URL.init(string:))
         return BingEntry(
             id: image.urlbase,
-            title: image.title ?? "",
-            credit: image.copyright ?? "",
+            title: title,
+            credit: credit,
             link: link?.scheme == "https" ? link : nil,
             imageURLs: [host + image.urlbase + "_UHD.jpg", host + image.url].compactMap(URL.init(string:))
         )
@@ -53,13 +68,13 @@ public enum Bing {
     public static func today(region: Region) async throws -> BingEntry {
         let url = URL(string: "\(host)/HPImageArchive.aspx?format=js&idx=0&n=1&mkt=\(region.id)")!
         let request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 20)
-        let (data, _) = try await URLSession.shared.data(for: request)
+        let (data, _) = try await session.data(for: request)
         return try parse(data)
     }
 
     public static func download(_ entry: BingEntry) async throws -> Data {
         for url in entry.imageURLs {
-            let (data, response) = try await URLSession.shared.data(for: URLRequest(url: url, timeoutInterval: 60))
+            let (data, response) = try await session.data(for: URLRequest(url: url, timeoutInterval: 60))
             if (response as? HTTPURLResponse)?.statusCode == 200, isImage(data) { return data }
         }
         throw BingError.noImage

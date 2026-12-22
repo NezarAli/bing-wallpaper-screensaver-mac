@@ -15,6 +15,11 @@ final class Updater: ObservableObject {
         }
     }
 
+    /// The time the user chose, or nil to follow Bing.
+    @Published private var chosenMinute: Int? {
+        didSet { UserDefaults.standard.set(chosenMinute, forKey: "changeMinute") }
+    }
+
     static let automatic = "automatic"
     private let library = Library.standard
     private let network = NWPathMonitor()
@@ -26,17 +31,25 @@ final class Updater: ObservableObject {
         Region.named(regionID) ?? .automatic(country: Locale.current.region?.identifier)
     }
 
+    var followsBing: Bool { chosenMinute == nil }
+
+    var schedule: Schedule {
+        get { chosenMinute.map(Schedule.init) ?? region.defaultSchedule() }
+        set { chosenMinute = newValue == region.defaultSchedule() ? nil : newValue.minuteOfDay }
+    }
+
     var imageURL: URL? { picture.map(library.file) }
 
     init() {
         regionID = UserDefaults.standard.string(forKey: "region") ?? Self.automatic
+        chosenMinute = UserDefaults.standard.object(forKey: "changeMinute") as? Int
         picture = library.load()
     }
 
     func start() {
         // Without this, macOS may pause a menu bar app's timer. It does not keep the Mac awake.
         activity = ProcessInfo.processInfo.beginActivity(
-            options: .userInitiatedAllowingIdleSystemSleep, reason: "Change the wallpaper at 7 AM")
+            options: .userInitiatedAllowingIdleSystemSleep, reason: "Change the wallpaper on time")
 
         let timer = Timer(timeInterval: 60, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.updateIfDue() }
@@ -75,20 +88,30 @@ final class Updater: ObservableObject {
 
     private func updateIfDue() {
         let now = Date()
-        guard now >= notBefore, Schedule.isDue(lastUpdated: picture?.updated, now: now) else { return }
+        let isOtherRegion = picture?.region != region.id
+        guard now >= notBefore, isOtherRegion || schedule.isDue(lastUpdated: picture?.updated, now: now) else { return }
         Task { await update() }
     }
 
     func update() async {
         guard !isUpdating else { return }
         isUpdating = true
-        defer { isUpdating = false }
+        await fetch(region)
+        isUpdating = false
+        // The edition may have been changed while that was loading.
+        updateIfDue()
+    }
+
+    private func fetch(_ region: Region) async {
         do {
             let entry = try await Bing.today(region: region)
-            if let picture, picture.id == entry.id {
+            if var same = picture, same.id == entry.id {
+                // Counts as today's change. Retrying until Bing has a new one would drift from the chosen time.
+                same.updated = Date()
+                same.region = region.id
+                try library.save(same)
+                picture = same
                 reapply()
-                // Bing hasn't changed its picture yet, so look again in a while.
-                notBefore = Date().addingTimeInterval(30 * 60)
                 message = "This is Bing's newest picture."
                 return
             }
@@ -99,7 +122,7 @@ final class Updater: ObservableObject {
                 try? FileManager.default.removeItem(at: file)
                 throw error
             }
-            let new = DailyPicture(entry: entry, fileName: file.lastPathComponent, updated: Date())
+            let new = DailyPicture(entry: entry, region: region, fileName: file.lastPathComponent, updated: Date())
             try library.save(new)
             picture = new
             library.removeAll(except: new.fileName)

@@ -9,4 +9,4 @@ sleep 1
 rm -rf /Applications/Daybreak.app
 mv build/Daybreak.app /Applications/
 open /Applications/Daybreak.app
-echo "Daybreak is running. Look for the sunrise icon in the menu bar."
+echo "Daybreak is running. Look for the sunrise icon in the menu bar, or open Daybreak again to show its window."

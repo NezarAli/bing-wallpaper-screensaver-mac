@@ -6,7 +6,11 @@ public struct Region: Identifiable, Hashable, Sendable {
     public let name: String
     let timeZone: String
 
+    /// What Bing shows in countries without an edition of their own.
+    static let international = Region(id: "en-WW", name: "International", timeZone: "America/Los_Angeles")
+
     public static let all: [Region] = [
+        international,
         Region(id: "pt-BR", name: "Brazil", timeZone: "America/Sao_Paulo"),
         Region(id: "en-CA", name: "Canada", timeZone: "America/Toronto"),
         Region(id: "zh-CN", name: "China", timeZone: "Asia/Shanghai"),
@@ -22,18 +26,16 @@ public struct Region: Identifiable, Hashable, Sendable {
 
     public static func named(_ id: String) -> Region? { all.first { $0.id == id } }
 
-    /// True if this edition changes between midnight and 7 AM local time, so 7 AM gets today's picture.
-    func isFreshByMorning(now: Date, calendar: Calendar) -> Bool {
-        var theirs = Calendar(identifier: .gregorian)
-        theirs.timeZone = TimeZone(identifier: timeZone)!
-        return calendar.component(.hour, from: theirs.startOfDay(for: now)) < Schedule.hour
+    /// The edition for the country set on the Mac, or International if Bing has none for it.
+    public static func automatic(country: String?) -> Region {
+        country.flatMap { code in all.first { $0.id.hasSuffix("-" + code) } } ?? international
     }
 
-    /// The Mac's own country if its picture is ready by 7 AM, otherwise an English edition that is.
-    public static func automatic(country: String?, now: Date = Date(), calendar: Calendar = .current) -> Region {
-        let own = country.flatMap { code in all.first { $0.id.hasSuffix("-" + code) } }
-        let candidates = [own] + ["en-GB", "en-IN", "en-US"].map(named)
-        return candidates.compactMap { $0 }.first { $0.isFreshByMorning(now: now, calendar: calendar) }
-            ?? own ?? named("en-GB")!
+    /// 15 minutes after this edition gets its new picture, in local time.
+    public func defaultSchedule(now: Date = Date(), calendar: Calendar = .current) -> Schedule {
+        var theirs = Calendar(identifier: .gregorian)
+        theirs.timeZone = TimeZone(identifier: timeZone)!
+        let change = calendar.dateComponents([.hour, .minute], from: theirs.startOfDay(for: now))
+        return Schedule(minuteOfDay: change.hour! * 60 + change.minute! + 15)
     }
 }

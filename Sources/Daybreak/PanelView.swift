@@ -15,12 +15,27 @@ struct PanelView: View {
                 if let credit = updater.picture?.credit {
                     Text(credit).font(.caption).foregroundStyle(.secondary)
                 }
-                Text(updater.message ?? schedule).font(.caption).foregroundStyle(.secondary).padding(.top, 2)
+                Text(updater.message.map { $0 + "\n" + nextChange } ?? nextChange)
+                    .font(.caption).foregroundStyle(.secondary).padding(.top, 2)
             }
             .fixedSize(horizontal: false, vertical: true)
 
             Divider()
 
+            HStack {
+                Text("Change every day at")
+                Spacer()
+                DatePicker("Change every day at", selection: changeTime, displayedComponents: .hourAndMinute)
+                    .labelsHidden()
+            }
+            HStack {
+                Text(updater.followsBing ? "15 minutes after Bing's new picture." : "Bing's new picture is ready at \(readyTime).")
+                    .font(.caption).foregroundStyle(.secondary)
+                Spacer()
+                if !updater.followsBing {
+                    Button("Reset") { updater.schedule = updater.region.defaultSchedule() }.controlSize(.small)
+                }
+            }
             row("Use as screen saver", isOn: Binding(get: { screenSaver.isOn }, set: screenSaver.set))
             if let problem = screenSaver.problem {
                 Text(problem).font(.caption).foregroundStyle(.red)
@@ -79,8 +94,27 @@ struct PanelView: View {
         }
     }
 
-    private var schedule: String {
-        let next = Schedule.nextChange(after: Date())
+    /// The time picker works with dates, so this places the chosen time on today.
+    private var changeTime: Binding<Date> {
+        Binding {
+            today(at: updater.schedule)
+        } set: { date in
+            let time = Calendar.current.dateComponents([.hour, .minute], from: date)
+            updater.schedule = Schedule(minuteOfDay: time.hour! * 60 + time.minute!)
+        }
+    }
+
+    private var readyTime: String {
+        today(at: updater.region.defaultSchedule()).formatted(date: .omitted, time: .shortened)
+    }
+
+    private func today(at schedule: Schedule) -> Date {
+        let minute = schedule.minuteOfDay
+        return Calendar.current.date(bySettingHour: minute / 60, minute: minute % 60, second: 0, of: Date())!
+    }
+
+    private var nextChange: String {
+        let next = updater.schedule.nextChange(after: Date())
         let day = Calendar.current.isDateInToday(next) ? "today" : "tomorrow"
         return "Next picture \(day) at \(next.formatted(date: .omitted, time: .shortened))"
     }

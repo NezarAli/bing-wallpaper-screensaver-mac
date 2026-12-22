@@ -7,14 +7,18 @@ public struct DailyPicture: Codable, Equatable, Sendable {
     public let credit: String
     public let link: URL?
     public let fileName: String
-    public let updated: Date
+    /// The edition it came from. Missing in files saved by version 1.0.
+    public var region: String?
+    /// When Bing was last asked and this was its newest picture.
+    public var updated: Date
 
-    public init(entry: BingEntry, fileName: String, updated: Date) {
+    public init(entry: BingEntry, region: Region, fileName: String, updated: Date) {
         id = entry.id
         title = entry.title
         credit = entry.credit
         link = entry.link
         self.fileName = fileName
+        self.region = region.id
         self.updated = updated
     }
 }
