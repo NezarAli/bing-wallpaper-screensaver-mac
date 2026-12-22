@@ -24,6 +24,9 @@ lipo -create "${savers[@]}" -output "$saver/MacOS/Daybreak"
 cp Resources/Info.plist "$app/"
 cp Resources/Daybreak.icns "$app/Resources/"
 cp Resources/Saver-Info.plist "$saver/Info.plist"
+for key in CFBundleShortVersionString CFBundleVersion; do
+  plutil -insert "$key" -string "$(plutil -extract "$key" raw Resources/Info.plist)" "$saver/Info.plist"
+done
 
 codesign --force --sign - "$app/Resources/Daybreak.saver"
 codesign --force --sign - build/Daybreak.app

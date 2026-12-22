@@ -6,8 +6,6 @@
 	<key>CFBundleIdentifier</key><string>io.github.daybreak-wallpaper.Daybreak.saver</string>
 	<key>CFBundleName</key><string>Daybreak</string>
 	<key>CFBundlePackageType</key><string>BNDL</string>
-	<key>CFBundleShortVersionString</key><string>1.0</string>
-	<key>CFBundleVersion</key><string>1</string>
 	<key>LSMinimumSystemVersion</key><string>14.0</string>
 	<key>NSPrincipalClass</key><string>DaybreakView</string>
 </dict>

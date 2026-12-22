@@ -82,11 +82,6 @@ check("deletes the old picture", !exists(old))
 check("keeps the new picture", exists(new))
 check("leaves other files alone", exists(other))
 check("remembers the current picture", library.load() == picture && picture.region == "en-GB")
-let record = folder.appending(path: "current.json")
-var saved = try JSONSerialization.jsonObject(with: Data(contentsOf: record)) as! [String: Any]
-saved["region"] = nil
-try JSONSerialization.data(withJSONObject: saved).write(to: record)
-check("reads a picture saved by version 1.0", library.load()?.fileName == picture.fileName)
 try FileManager.default.removeItem(at: new)
 check("starts over if the picture is gone", library.load() == nil)
 try FileManager.default.removeItem(at: folder)
